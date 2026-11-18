@@ -235,6 +235,7 @@ def main():
     parser.add_argument("--delay", type=float, default=0.3, help="Jeda waktu celah konkurensi dalam detik (default: 0.3)")
     parser.add_argument("--gateway", action="store_true", help="Gunakan routing API Gateway :8000 alih-alih direct port")
     parser.add_argument("--obat", type=str, default="Paracetamol 500mg", help="Nama obat yang diuji (default: Paracetamol 500mg)")
+    parser.add_argument("--mode", "-m", choices=["all", "naif", "atomic", "transaction", "optimistic", "compare"], default="all", help="Pilih mode khusus: all (semua), naif, atomic, transaction, optimistic, atau compare (naif vs atomic)")
     parser.add_argument("--no-spawn", action="store_true", help="Jangan otomatis jalankan instance (gunakan jika dijalankan manual)")
     
     args = parser.parse_args()
@@ -244,6 +245,7 @@ def main():
     print(f"  Mata Kuliah: Sistem Terdistribusi — Kelompok 2 Fasilkom UNEJ")
     print("="*80)
     print(f"[*] Parameter Pengujian:")
+    print(f"    • Mode Pilihan     : {Fore.YELLOW}{args.mode.upper()}{Style.RESET_ALL}")
     print(f"    • Obat Diuji       : {Fore.YELLOW}{args.obat}{Style.RESET_ALL}")
     print(f"    • Stok Awal        : {Fore.YELLOW}{args.stok} unit{Style.RESET_ALL}")
     print(f"    • Pembeli Serentak : {Fore.YELLOW}{args.buyers} pembeli paralel{Style.RESET_ALL}")
@@ -255,12 +257,19 @@ def main():
     if not args.no_spawn and not args.gateway:
         ensure_instances_running()
         
-    modes = [
+    all_modes = [
         ("naif", "Naif (Tanpa Lock)", 0),
         ("atomic", "Atomic Operation", 0),
         ("transaction", "Database Transaction (ACID)", 0),
         ("optimistic", "Optimistic Locking (retry=0)", 0)
     ]
+
+    if args.mode == "all":
+        modes = all_modes
+    elif args.mode == "compare":
+        modes = [m for m in all_modes if m[0] in ["naif", "atomic"]]
+    else:
+        modes = [m for m in all_modes if m[0] == args.mode]
     
     summary_table = []
     
@@ -297,7 +306,7 @@ def main():
 
     # Cetak Tabel Rekapitulasi Akhir
     print("\n" + "="*95)
-    print(f"{Fore.GREEN}{Style.BRIGHT}TABEL REKAPITULASI HASIL SIMULASI (SESUAI PPT SLIDE 11){Style.RESET_ALL}")
+    print(f"{Fore.GREEN}{Style.BRIGHT}TABEL REKAPITULASI HASIL SIMULASI (SESUAI PPT SLIDE 9){Style.RESET_ALL}")
     print("="*95)
     print(f"{'Strategi':<28} | {'Respon Pembeli':<22} | {'Pesanan Masuk':<15} | {'Stok Akhir':<10} | {'Status Konsistensi'}")
     print("-"*95)
