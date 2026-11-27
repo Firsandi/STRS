@@ -105,6 +105,82 @@ python3 simulasi_race_condition.py --buyers 5 --stok 2 --delay 0.4
 
 ---
 
+## 📚 Rangkuman Pembelajaran Sistem Terdistribusi (Learning Journey)
+
+Selama praktikum dan perkuliahan Sistem Terdistribusi, Kelompok 2 telah mengimplementasikan 4 pilar arsitektur microservices modern:
+
+```mermaid
+flowchart TD
+    subgraph M89 ["1. Event-Driven Messaging (Minggu 8-9)"]
+        MQ["RabbitMQ Fanout Exchange<br/>(Asynchronous, Decoupled, Non-blocking)"]
+    end
+    subgraph M10A ["2. Service Discovery (Minggu 10 Sesi 1)"]
+        REG["Eureka-Style Registry (:8761)<br/>(Self-Registration, Heartbeat, Auto-Eviction)"]
+    end
+    subgraph M10B ["3. API Gateway & Load Balancing (Minggu 10 Sesi 2)"]
+        GW["API Gateway (:8000)<br/>Single Entry Point + Round-Robin Modulo"]
+    end
+    subgraph M11 ["4. Concurrency Control (Minggu 11)"]
+        CC["Data Consistency & Race Condition<br/>(Rule of Three: Atomic, ACID Lock, Optimistic)"]
+    end
+    
+    MQ --> REG --> GW --> CC
+```
+
+### 1. Event-Driven Architecture & Message Broker (Minggu 8–9)
+* **Konsep Inti:** Komunikasi asinkron antar-layanan menggunakan RabbitMQ Fanout Exchange.
+* **Pelajaran yang Didapat:** Menghilangkan ketergantungan langsung (*tight coupling*) antar-service. Ketika Dokter menerbitkan resep, event disebar secara paralel ke Apotek, Kasir, dan EMR tanpa saling menunggu (*non-blocking*).
+
+### 2. Dynamic Service Registry & Discovery (Minggu 10 Sesi 1)
+* **Konsep Inti:** Manajemen lokasi dinamis (*IP & Port*) pada cluster microservices yang dapat bertambah/berkurang kapan saja.
+* **Pelajaran yang Didapat:**
+  * Alamat fisik server tidak boleh di-hardcode. Service melakukan *self-registration* saat aktif ke Registry Server (port 8761).
+  * Mekanisme *Heartbeat* berkala (setiap 10 detik) dan *Eviction Timeout* (30 detik) mendeteksi node yang mengalami crash secara otomatis.
+
+### 3. API Gateway & Load Balancing Multi-Instance (Minggu 10 Sesi 2)
+* **Konsep Inti:** *Single Entry Point Pattern* (port 8000) yang memadukan reverse proxy dan pembagian beban request.
+* **Pelajaran yang Didapat:**
+  * Discovery saja belum cukup; jika klien selalu menembak instance pertama, server tersebut akan kelebihan beban (*hotspot*).
+  * Diterapkan algoritma **Round-Robin Modulo**:
+    $$\text{Index} = \text{round\_robin\_idx} \pmod{\text{jumlah\_instance}}$$
+  * Menjamin beban terbagi simetris 50:50 antara Apotek `:8102` dan `:8105` serta mendukung *auto-failover*.
+
+### 4. Concurrency Control & Data Consistency (Minggu 11)
+* **Konsep Inti:** Mengatasi anomali *Race Condition* dan *Overselling* pada multi-instance dengan satu basis data terpusat (*Shared DB*).
+* **Pelajaran yang Didapat:**
+  * **Pola Naif (Read-Modify-Write di RAM):** Berbahaya karena setiap instance membaca data basi (*stale read*). 1 butir obat fisik bisa terbeli oleh 3 kasir berbeda secara simultan.
+  * **Rule of Three (3 Pilar Solusi Teknis):**
+    1. **Atomic Operation:** Memindahkan validasi langsung ke satu query SQL (`WHERE stok >= ?`). Paling efisien dan non-blocking.
+    2. **Database Transaction (ACID):** Menggunakan penguncian baris (`BEGIN IMMEDIATE` / `SELECT FOR UPDATE`) dengan jaminan *All or Nothing* (Rollback).
+    3. **Optimistic Locking:** Melacak nomor versi (`WHERE versi = ?`). Menolak transaksi yang bentrok dengan status `HTTP 409 Conflict`.
+
+---
+
+## 🎮 Panduan Praktis Menjalankan Demonstrasi
+
+### A. Demo Load Balancing (Topik 1)
+```bash
+# Buka otomatis 4 layanan (Registry :8761, Gateway :8000, Apotek :8102, Apotek :8105):
+./start_load_balancing_demo.sh
+
+# Endpoint Pengujian di Postman:
+# GET http://localhost:8000/api/apotek/antrean (Response 'handled_by' berganti simetris 50:50)
+```
+
+### B. Demo Race Condition & Concurrency (Topik 2)
+```bash
+# 1. Mode Komparasi Terarah (Paling Ringkas & Jelas: Naif vs Atomic):
+python3 simulasi_race_condition.py --mode compare
+
+# 2. Mode Benchmark Lengkap (Semua 4 Metode Sesuai Slide 9):
+python3 simulasi_race_condition.py --mode all
+
+# 3. Atau gunakan Menu Interaktif:
+./start_race_condition_demo.sh
+```
+
+---
+
 ## 📌 Arsip Tugas Minggu Sebelumnya
 * **Minggu 10:** API Gateway berbasis Single Entry Point (port 8000) dan Service Discovery Registry (port 8761) ➔ Tersimpan di folder `arsip_tugas_lama/02_gateway_dan_discovery/` serta slide presentasinya di `presentasi/minggu_10_gateway_discovery/`.
 * **Minggu 8–9:** Event-Driven Architecture dengan RabbitMQ Fanout Exchange (Dokter, Apotek, Kasir, EMR) ➔ Tersimpan di folder `arsip_tugas_lama/01_pubsub_rabbitmq/`.
