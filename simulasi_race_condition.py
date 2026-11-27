@@ -236,9 +236,14 @@ def main():
     parser.add_argument("--gateway", action="store_true", help="Gunakan routing API Gateway :8000 alih-alih direct port")
     parser.add_argument("--obat", type=str, default="Paracetamol 500mg", help="Nama obat yang diuji (default: Paracetamol 500mg)")
     parser.add_argument("--mode", "-m", choices=["all", "naif", "atomic", "transaction", "optimistic", "compare"], default="all", help="Pilih mode khusus: all (semua), naif, atomic, transaction, optimistic, atau compare (naif vs atomic)")
+    parser.add_argument("--step", "-s", action="store_true", default=True, help="Jeda per skenario: tekan ENTER untuk melanjutkan (default: aktif di terminal)")
+    parser.add_argument("--auto", "--no-step", dest="auto_mode", action="store_true", help="Jalankan otomatis tanpa jeda ENTER")
     parser.add_argument("--no-spawn", action="store_true", help="Jangan otomatis jalankan instance (gunakan jika dijalankan manual)")
     
     args = parser.parse_args()
+    
+    # Cek apakah mode pause interaktif aktif (hanya jika dijalankan di terminal interaktif)
+    interactive_pause = args.step and not args.auto_mode and sys.stdin.isatty()
     
     print("\n" + "="*80)
     print(f"{Fore.CYAN}{Style.BRIGHT}  BENCHMARK SIMULASI KONKURENSI: RACE CONDITION & DATA CONSISTENCY{Style.RESET_ALL}")
@@ -273,8 +278,8 @@ def main():
     
     summary_table = []
     
-    for mode_id, mode_label, retry_val in modes:
-        print(f"\n{Fore.BLUE}{Style.BRIGHT}>>> Menguji Skenario: [{mode_label}]...{Style.RESET_ALL}")
+    for idx, (mode_id, mode_label, retry_val) in enumerate(modes):
+        print(f"\n{Fore.BLUE}{Style.BRIGHT}>>> Menguji Skenario [{idx+1}/{len(modes)}]: [{mode_label}]...{Style.RESET_ALL}")
         data_res = run_concurrent_test(
             mode_name=mode_id,
             buyers_count=args.buyers,
@@ -302,7 +307,23 @@ def main():
             "stok": f"{data_res['stok_akhir']}" + (f" (V={data_res['versi_akhir']})" if mode_id == "optimistic" else ""),
             "status": "TIDAK KONSISTEN (OVERSELL)" if not data_res["is_consistent"] else "KONSISTEN"
         })
-        time.sleep(0.5)
+        
+        # Jeda interaktif sebelum skenario berikutnya
+        if interactive_pause and idx < len(modes) - 1:
+            next_label = modes[idx + 1][1]
+            try:
+                input(f"\n{Fore.YELLOW}➔ Tekan [ENTER] untuk lanjut ke skenario berikutnya: {next_label}...{Style.RESET_ALL}")
+            except (EOFError, KeyboardInterrupt):
+                pass
+        else:
+            time.sleep(0.5)
+
+    # Jeda interaktif sebelum menampilkan tabel rekapitulasi akhir
+    if interactive_pause and len(modes) > 1:
+        try:
+            input(f"\n{Fore.YELLOW}➔ Tekan [ENTER] untuk menampilkan Tabel Rekapitulasi Akhir (Slide 9)...{Style.RESET_ALL}")
+        except (EOFError, KeyboardInterrupt):
+            pass
 
     # Cetak Tabel Rekapitulasi Akhir
     print("\n" + "="*95)
